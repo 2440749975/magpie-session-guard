@@ -1,0 +1,31 @@
+{
+  "name": "magpie-session-guard",
+  "version": "0.1.0",
+  "description": "Magpie 会话守护 · Optional history warnings and client adapters for session handoff and safe navigation.",
+  "type": "module",
+  "private": true,
+  "keywords": ["magpie", "magpie-plugin", "magpie-middleware", "session-guard", "handoff", "codex"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2440749975/magpie-session-guard.git"
+  },
+  "homepage": "https://github.com/2440749975/magpie-session-guard#readme",
+  "files": ["core", "adapters", "magpie.middleware.js", "README.md"],
+  "scripts": {
+    "test": "node --test"
+  },
+  "magpie": {
+    "name": "会话守护 · Session Guard",
+    "summary": {
+      "zh": "可选的对话历史轮数预警。接入客户端后，可在会话达到上限时生成交接摘要、去重并安全切换会话。",
+      "en": "Optional history warnings. Integrate a client adapter to prepare handoffs, deduplicate retries and follow new sessions when a session limit is reached."
+    },
+    "icon": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23152E40'/%3E%3Cpath fill='%235EEAD4' d='M32 8 53 16V29Q53 46 32 56Q11 46 11 29V16Z'/%3E%3Cpath fill='%23152E40' d='M23 21H41Q45 21 45 25V34Q45 38 41 38H32L24 44V38H23Q19 38 19 34V25Q19 21 23 21Z'/%3E%3Cpath stroke='%23FFF' stroke-width='3' stroke-linecap='round' d='M26 29.5H38'/%3E%3C/svg%3E",
+    "middleware": "./magpie.middleware.js",
+    "options": {
+      "observeHistory": false,
+      "providers": [],
+      "warnAt": 85
+    }
+  }
+}
