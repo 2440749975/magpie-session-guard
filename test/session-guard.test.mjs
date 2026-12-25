@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { classifyFailure, inspectHistory } from "../core/guard.js";
 import { buildHandoff, excerpt } from "../core/handoff.js";
-import { createCoordinator, planContinuation, SessionRegistry } from "../core/session.js";
+import { continuationTitle, createCoordinator, planContinuation, SessionRegistry } from "../core/session.js";
 import { createCodexHostAdapter } from "../adapters/codexhost.js";
 import { createMiddleware, onProvider } from "../magpie.middleware.js";
 
@@ -85,8 +85,42 @@ test("plan is generic and stable for arbitrary client IDs", () => {
   const adapter = { capabilities: { session_limit: true }, context: e => ({ requests: e.messages.map(x => x.text) }), render: (_e, summary) => summary };
   const plan = planContinuation(event(), adapter);
   assert.equal(plan.source, "parent-thread");
-  assert.equal(plan.title, "原标题");
+  assert.equal(plan.title, "续原标题");
   assert.match(plan.message, /实现任务/);
+});
+
+test("continuations share one topic and count only the previous handoffs", () => {
+  const first = continuationTitle({ title: "整理需求", chainDepth: 0 });
+  assert.equal(first, "续整理需求");
+  assert.equal(continuationTitle({ title: first }), "2-续整理需求");
+  assert.equal(continuationTitle({ title: "2-续整理需求" }), "3-续整理需求");
+  assert.equal(continuationTitle({ title: "整理需求", chainDepth: 2 }), "3-续整理需求");
+  assert.equal(continuationTitle({ title: "9-续整理需求", chainDepth: 9 }), "10-续整理需求");
+  assert.equal(continuationTitle({ title: "续费提醒", chainDepth: 0 }), "续续费提醒");
+  assert.equal(continuationTitle({ title: "续续费提醒", chainDepth: 1 }), "2-续续费提醒");
+  assert.equal(Array.from(continuationTitle({ title: "🌟".repeat(130) })).length, 100);
+});
+
+test("legacy titles, raw identifiers and private paths do not become session names", () => {
+  assert.equal(continuationTitle({ title: "自动续接 · abcdef12" }, "修复登录"), "2-续修复登录");
+  assert.equal(continuationTitle({ title: "thread://old-id 继续这个会话" }, "提交审核"), "续提交审核");
+  assert.equal(continuationTitle({ title: "# Files mentioned by the user:\nC:/docs/demo.zip\n## My request:\n分析压缩包" }), "续分析压缩包");
+  assert.equal(continuationTitle({ title: "12345678-1234-1234-1234-123456789012" }), "续未命名会话");
+  assert.equal(continuationTitle({ title: "raw-id", source: "raw-id" }, "检查结果"), "续检查结果");
+  assert.equal(continuationTitle({ title: "【Codex 自动续接】 [原会话](codex://threads/id)", inherited: true }, "处理反馈"), "2-续处理反馈");
+  assert.equal(continuationTitle({ title: "C:/private/file" }, "password=example"), "续未命名会话");
+});
+
+test("adapter receives the formatted title without changing the loop guard depth", async () => {
+  const titles = [];
+  const adapter = createCodexHostAdapter({
+    createSession: async ({ title }) => { titles.push(title); return { sessionId: "child" }; }
+  });
+  const coordinator = createCoordinator({ adapter });
+  const result = await coordinator.handleFailure(event({ title: "续整理需求", chainDepth: 1 }));
+  assert.equal(result.record.depth, 1);
+  assert.equal((await coordinator.handleFailure(event({ key: "blocked", chainDepth: 3 }))).status, "loop_blocked");
+  assert.deepEqual(titles, ["2-续整理需求"]);
 });
 
 test("coordinator deduplicates, requires a child ID, and follows only the old view", async () => {

@@ -11,6 +11,39 @@ function errorSummary(error) {
   return excerpt(error?.message ?? String(error), 300) || "unknown error";
 }
 
+// 会话标题显示在侧栏。过滤旧名称、附件路径和自动交接正文，避免把机器标识当作主题。
+function titleTopic(value, source) {
+  if (typeof value !== "string" || value.trimStart().startsWith("【Codex 自动续接】")) return "";
+  const text = value.split("## My request:").at(-1).trim();
+  if (!text || text === source || /^(?:自动续接\s*[·:：]|# Files mentioned|# AGENTS\.md|<|\[链接\]|\[已隐藏\])/i.test(text)) return "";
+  if (/(?:[\w+.-]+:\/\/|[a-z]:[\\/]|^\/|\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b|^[\da-f]{8,}$)/i.test(text)) return "";
+  if (/(?:token|password|secret|api[_-]?key|authorization|cookie|密码|密钥)["']?\s*[:=：]|bearer\s+/i.test(text)) return "";
+  const clean = excerpt(text, 200);
+  return clean.includes("[已隐藏]") ? "" : clean;
+}
+
+/** chainDepth 是父会话已续接的次数。未传时，兼容只保存了上次标题的客户端。 */
+export function continuationTitle({ title, source, chainDepth, inherited } = {}, goal = "") {
+  let topic = titleTopic(title, source);
+  const depth = Number.isSafeInteger(chainDepth) && chainDepth >= 0 ? chainDepth : null;
+  let previous = inherited || /^自动续接\s*[·:：]/.test(title) ? 1 : 0;
+  // 已知是原始会话时保留完整标题，包括「续费提醒」这类自然开头。
+  if (depth !== 0) {
+    const numbered = /^([1-9]\d{0,5})-续\s*(.+)$/.exec(topic);
+    if (numbered) {
+      previous = Number(numbered[1]);
+      topic = numbered[2];
+    } else if (topic.startsWith("续") && (inherited || depth === 1 || (depth === null && !/^续[费签航约租写]/.test(topic)))) {
+      previous = 1;
+      topic = topic.slice(1).trim();
+    }
+  }
+  previous = depth ?? previous;
+  const base = topic || titleTopic(goal, source) || "未命名会话";
+  const prefix = previous ? `${previous + 1}-续` : "续";
+  return prefix + Array.from(base).slice(0, 100 - prefix.length).join("");
+}
+
 /**
  * In-memory lifecycle records prevent duplicate handoffs during retries and stop a
  * client that keeps returning the same limit error from creating an endless chain.
@@ -90,7 +123,7 @@ export function planContinuation(event = {}, adapter, policies = []) {
     parentSessionId: event.source,
     turn: event.turn,
     chainDepth: Number(event.chainDepth) || 0,
-    title: excerpt(event.title, 100),
+    title: continuationTitle(event, packet.goal),
     packet,
     summary,
     message: typeof adapter.render === "function" ? adapter.render(event, summary, packet) : summary,
